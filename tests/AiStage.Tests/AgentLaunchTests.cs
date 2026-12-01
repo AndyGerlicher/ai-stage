@@ -67,6 +67,8 @@ public sealed class AgentLaunchTests
     [Theory]
     [InlineData(ConsoleShell.Cmd)]
     [InlineData(ConsoleShell.VsDevCmd)]
+    [InlineData(ConsoleShell.PowerShell)]
+    [InlineData(ConsoleShell.Pwsh)]
     public async Task CopilotBootstrapPreservesLiteralPathsAndPromptAtRuntime(ConsoleShell shell)
     {
         string promptFile = Path.GetTempFileName();
@@ -174,6 +176,31 @@ public sealed class AgentLaunchTests
             new GitHubCopilotProvider().BuildLaunchCommand(null, "copilot --allow-all-tools"));
         Assert.Equal("claude", new ClaudeCodeProvider().BuildLaunchCommand(null, "claude"));
         Assert.False(((IAgentProvider)new ClaudeCodeProvider()).SupportsLaunchContext("claude"));
+    }
+
+    [Theory]
+    [InlineData(ConsoleShell.PowerShell)]
+    [InlineData(ConsoleShell.Pwsh)]
+    public void AgentPreamblesUseCmdSemanticsInsidePowerShell(ConsoleShell shell)
+    {
+        using var manager = new TerminalProcessManager("test");
+        string invocation = manager.BuildShellInvocation(
+            TerminalLaunchSpec.ForAgent(shell, "copilot update && copilot"), null);
+        string script = Decode(invocation);
+
+        Assert.StartsWith("& '", script);
+        string wrapper = script[3..^1].Replace("''", "'");
+        Assert.Contains("copilot update && copilot", File.ReadAllText(wrapper));
+    }
+
+    [Theory]
+    [InlineData(ConsoleShell.PowerShell)]
+    [InlineData(ConsoleShell.Pwsh)]
+    public void ConsolePowerShellCommandsPreserveQuotes(ConsoleShell shell)
+    {
+        using var manager = new TerminalProcessManager("test");
+        const string init = "Write-Host 'it is literal'; $value = \"with spaces\"";
+        Assert.Equal(init, Decode(manager.BuildShellInvocation(new TerminalLaunchSpec(shell, init), null)));
     }
 
     private static string Decode(string command) =>
