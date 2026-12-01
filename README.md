@@ -40,7 +40,7 @@ Requires [Windows Terminal](https://aka.ms/terminal).
 
 ## Build from source
 
-Requires [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) and [Windows Terminal](https://aka.ms/terminal).
+Requires [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0) and [Windows Terminal](https://aka.ms/terminal).
 
 ```powershell
 dotnet build
