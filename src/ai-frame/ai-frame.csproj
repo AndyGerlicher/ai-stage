@@ -16,6 +16,27 @@
 
   <ItemGroup>
     <ProjectReference Include="..\AgentSessions\AgentSessions.csproj" />
+    <ProjectReference Include="..\WorkItems\WorkItems.csproj" />
+    <ProjectReference Include="..\ai-workitems\ai-workitems.csproj">
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <Private>false</Private>
+      <OutputItemType>_WorkItemToolTarget</OutputItemType>
+    </ProjectReference>
   </ItemGroup>
+
+  <!-- Copy from the folder the project reference actually built, so a TFM or RID change can't skip the copy. -->
+  <Target Name="CopyWorkItemToolsToOutput" AfterTargets="Build">
+    <Error Condition="'@(_WorkItemToolTarget)' == ''" Text="The ai-workitems project reference produced no output." />
+    <PropertyGroup>
+      <_WorkItemToolDirectory>@(_WorkItemToolTarget->'%(RootDir)%(Directory)')</_WorkItemToolDirectory>
+    </PropertyGroup>
+    <ItemGroup>
+      <_WorkItemToolFiles Include="$(_WorkItemToolDirectory)**\*.*" />
+    </ItemGroup>
+    <Copy
+        SourceFiles="@(_WorkItemToolFiles)"
+        DestinationFiles="@(_WorkItemToolFiles->'$(OutDir)%(RecursiveDir)%(Filename)%(Extension)')"
+        SkipUnchangedFiles="true" />
+  </Target>
 
 </Project>

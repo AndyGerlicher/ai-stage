@@ -34,6 +34,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="AiStage.Tests" />
+    <ProjectReference Include="..\WorkItems\WorkItems.csproj" />
     <ProjectReference Include="..\AgentSessions\AgentSessions.csproj" />
     <ProjectReference Include="..\ai-frame\ai-frame.csproj">
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>

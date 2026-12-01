@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Shell;
 using AiFrame.Services;
+using WorkItems;
 
 namespace AiFrame;
 
@@ -24,6 +25,7 @@ public partial class App : Application
         string? consoleShellRaw = null;
         string? consoleInit = null;
         string? preferredEditor = null;
+        Guid? projectId = null;
 
         // Parse CLI args: first non-flag value is the folder.
         // --initial-prompt-file <path>     optional seed prompt
@@ -36,9 +38,23 @@ public partial class App : Application
         // --console-shell <kind>           Console tab shell: VsDevCmd | PowerShell | Cmd
         // --console-init "<line>"          command to run in the Console tab after shell init
         // --preferred-editor <cmd>         executable for the "Open in editor" toolbar button (default: code-insiders)
+        // --project <id>                   host this project's board and coordinating agent
+        //                                  (the folder defaults to the project's folder)
         for (int i = 0; i < e.Args.Length; i++)
         {
             string arg = e.Args[i];
+            if (string.Equals(arg, "--project", StringComparison.OrdinalIgnoreCase))
+            {
+                if (i + 1 >= e.Args.Length || !Guid.TryParse(e.Args[++i], out Guid id))
+                {
+                    MessageBox.Show("--project requires a project ID.", "ai-frame",
+                        MessageBoxButton.OK, MessageBoxImage.Error);
+                    Shutdown();
+                    return;
+                }
+                projectId = id;
+                continue;
+            }
             if (string.Equals(arg, "--initial-prompt-file", StringComparison.OrdinalIgnoreCase)
                 && i + 1 < e.Args.Length)
             {
@@ -109,6 +125,26 @@ public partial class App : Application
             return;
         }
 
+        if (projectId is { } requested)
+        {
+            try
+            {
+                var project = new WorkItemStore().GetProject(requested);
+                if (project.IsArchived)
+                    throw new WorkItemException(WorkItemErrorCode.ArchivedProject,
+                        $"Project '{project.Name}' is archived. Restore it in ai-stage to work on it.");
+                folder ??= Directory.Exists(project.Folder) ? project.Folder
+                    : throw new DirectoryNotFoundException($"The project folder '{project.Folder}' no longer exists.");
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Could not open the project:\n\n{ex.Message}", "ai-frame",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+                Shutdown();
+                return;
+            }
+        }
+
         // No argument — show recent folders dialog
         if (folder is null)
         {
@@ -154,6 +190,7 @@ public partial class App : Application
         var window = new MainWindow
         {
             WorkingDirectory = folder,
+            ProjectId = projectId,
             InitialPromptFile = initialPromptFile,
             AgentId = agentId,
             AgentCommandOverride = agentCommandOverride,

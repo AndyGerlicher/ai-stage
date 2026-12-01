@@ -1,7 +1,14 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/AgentSessions/AgentSessions.csproj" />
+    <Project Path="src/WorkItems/WorkItems.csproj" />
     <Project Path="src/ai-frame/ai-frame.csproj" />
     <Project Path="src/ai-stage/ai-stage.csproj" />
+    <Project Path="src/ai-workitems/ai-workitems.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/AiStage.Tests/AiStage.Tests.csproj" />
+    <Project Path="tests/WorkItems.Tests/WorkItems.Tests.csproj" />
+    <Project Path="tests/WorkItems.Mcp.Tests/WorkItems.Mcp.Tests.csproj" />
   </Folder>
 </Solution>

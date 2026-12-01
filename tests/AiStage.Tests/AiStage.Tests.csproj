@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <StartupObject>AiStage.Tests.Program</StartupObject>
+    <TargetFramework>net11.0-windows</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
+    <ProjectReference Include="..\..\src\AgentSessions\AgentSessions.csproj" />
+    <ProjectReference Include="..\..\src\ai-frame\ai-frame.csproj" />
+    <ProjectReference Include="..\..\src\ai-stage\ai-stage.csproj" />
+  </ItemGroup>
+</Project>

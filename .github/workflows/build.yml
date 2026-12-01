@@ -28,5 +28,8 @@ jobs:
       - name: Build
         run: dotnet build ai-stage.slnx -c Release --no-restore --nologo
 
+      - name: Test
+        run: dotnet test ai-stage.slnx -c Release --no-build --no-restore --nologo
+
       - name: Publish (smoke-test the bundle)
         run: pwsh build/publish.ps1

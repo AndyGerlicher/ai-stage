@@ -76,8 +76,9 @@ internal static class FrameLauncher
     /// an agent provider id (forwarded as <c>--agent &lt;id&gt;</c>),
     /// the configured branch prefix (forwarded as <c>--branch-prefix &lt;value&gt;</c>),
     /// ai-stage's per-tab customization (Console shell + init command, agent
-    /// launch commands), and the preferred editor command (forwarded as
-    /// <c>--preferred-editor &lt;cmd&gt;</c>). Shows a MessageBox with install
+    /// launch commands), the preferred editor command (forwarded as
+    /// <c>--preferred-editor &lt;cmd&gt;</c>) and an optional project whose board
+    /// and coordinating agent the frame hosts (<c>--project &lt;id&gt;</c>). Shows a MessageBox with install
     /// hint if launch fails.
     /// </summary>
     public static bool Launch(
@@ -88,7 +89,8 @@ internal static class FrameLauncher
         string? consoleShell = null,
         string? consoleInit = null,
         string? agentLaunchCommands = null,
-        string? preferredEditor = null)
+        string? preferredEditor = null,
+        Guid? projectId = null)
     {
         string? frame = ResolveFrame();
 
@@ -112,6 +114,8 @@ internal static class FrameLauncher
             args.Add($"--agent-launch-commands \"{EscapeQuotes(agentLaunchCommands)}\"");
         if (!string.IsNullOrEmpty(preferredEditor))
             args.Add($"--preferred-editor \"{preferredEditor}\"");
+        if (projectId is { } project)
+            args.Add($"--project {project:D}");
         string argString = string.Join(' ', args);
 
         ProcessStartInfo startInfo;

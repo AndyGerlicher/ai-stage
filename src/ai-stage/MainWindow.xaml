@@ -189,6 +189,21 @@
                                        VerticalAlignment="Center"
                                        Text="{Binding AgentSessionCount, StringFormat=×{0}}"/>
                         </Border>
+                        <Button Click="OnAgentWorktreesClick" Tag="{Binding}" Margin="8,0,0,0"
+                                Background="#2a2a2a" Foreground="#9a9a9a" BorderThickness="0"
+                                Padding="5,0" FontSize="10" FontFamily="Segoe UI" Cursor="Hand"
+                                VerticalAlignment="Center" Content="{Binding AgentWorktreeText}"
+                                ToolTip="Worktrees created by project agents (hidden from this list). Click to show them or clean up.">
+                            <Button.Style>
+                                <Style TargetType="Button">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding AgentWorktreeText}" Value="">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
                     </StackPanel>
                     <TextBlock Grid.Column="1" Text="{Binding Branch}" Foreground="#9cdcfe"
                                FontSize="12" FontFamily="Consolas"
@@ -199,6 +214,8 @@
                     <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,4,0">
                         <Button Content="&#xE8A7;" Click="OnOpenClick" Tag="{Binding}"
                                 Style="{StaticResource RowActionButtonStyle}" ToolTip="Open in ai-frame"/>
+                        <Button Content="&#xE8FD;" Click="OnNewProjectClick" Tag="{Binding}"
+                                Style="{StaticResource RowActionButtonStyle}" ToolTip="New project…"/>
                         <Button Content="&#xE710;" Click="OnNewWorktreeClick" Tag="{Binding}"
                                 Style="{StaticResource RowActionButtonStyle}" ToolTip="Create new worktree…"/>
                     </StackPanel>
@@ -231,6 +248,10 @@
                         <TextBlock Text="{Binding FolderLabel}" Foreground="#555"
                                    FontSize="10" FontFamily="Consolas"
                                    VerticalAlignment="Center" Margin="6,0,0,0"/>
+                        <TextBlock Text="{Binding ProjectTag}" Foreground="#c9a35c"
+                                   FontSize="10" FontFamily="Segoe UI"
+                                   VerticalAlignment="Center" Margin="8,0,0,0"
+                                   TextTrimming="CharacterEllipsis" ToolTip="{Binding ProjectTag}"/>
                         <Border Background="#22000000" CornerRadius="2"
                                 Padding="4,0" Margin="6,0,0,0"
                                 Visibility="{Binding AgentSessionCount, Converter={StaticResource GtOneToVis}}">
@@ -292,6 +313,65 @@
                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,4,0">
                         <Button Content="&#xE8A7;" Click="OnOpenFolderRowClick" Tag="{Binding}"
                                 Style="{StaticResource RowActionButtonStyle}" ToolTip="Open in ai-frame"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </DataTemplate>
+
+        <!-- Project row template -->
+        <DataTemplate DataType="{x:Type models:ProjectNode}">
+            <Border BorderThickness="5,0,0,0" Padding="2,0,0,0" Background="Transparent"
+                    MouseRightButtonUp="OnProjectRowRightClick">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="BorderBrush" Value="#d29922"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding NeedsHumanText}" Value="">
+                                <Setter Property="BorderBrush" Value="#3a3a3a"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding IsArchived}" Value="True">
+                                <Setter Property="Opacity" Value="0.5"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <Grid Height="30" MouseLeftButtonDown="OnProjectRowMouseDown" ToolTip="{Binding Goal}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="2*" MinWidth="160"/>
+                        <ColumnDefinition Width="1.2*" MinWidth="100"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="&#xE8FD;" Foreground="#888" FontFamily="Segoe MDL2 Assets"
+                                   FontSize="11" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                        <TextBlock Text="{Binding Name}" Foreground="#e8e8e8"
+                                   FontSize="13" FontFamily="Segoe UI Semibold"
+                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="{Binding Location}" Foreground="#666"
+                                   FontSize="11" FontFamily="Segoe UI"
+                                   VerticalAlignment="Center" Margin="8,0,0,0"/>
+                        <Border Background="#d29922" CornerRadius="2" Padding="5,0" Margin="8,0,0,0">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding NeedsHumanText}" Value="">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <TextBlock Text="{Binding NeedsHumanText}" Foreground="#1e1e1e" FontSize="10"
+                                       FontFamily="Segoe UI Semibold" VerticalAlignment="Center"/>
+                        </Border>
+                    </StackPanel>
+                    <TextBlock Grid.Column="1" Text="{Binding Summary}" Foreground="#888"
+                               FontSize="11" FontFamily="Segoe UI"
+                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,4,0">
+                        <Button Content="&#xE8A7;" Click="OnOpenProjectClick" Tag="{Binding}"
+                                Style="{StaticResource RowActionButtonStyle}" ToolTip="Open project"/>
+                        <Button Content="&#xE712;" Click="OnProjectMenuClick" Tag="{Binding}"
+                                Style="{StaticResource RowActionButtonStyle}" ToolTip="More…"/>
                     </StackPanel>
                 </Grid>
             </Border>
@@ -411,6 +491,31 @@
         <!-- Body -->
         <Grid Grid.Row="2">
             <DockPanel>
+                <Border x:Name="ProjectsSection" DockPanel.Dock="Top"
+                        Background="#161616" BorderBrush="#2a2a2a" BorderThickness="0,0,0,1"
+                        Visibility="Collapsed">
+                    <StackPanel Margin="20,4,0,4">
+                        <DockPanel Margin="0,0,4,2">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button x:Name="ArchivedToggle" Click="OnToggleArchivedClick" Visibility="Collapsed"
+                                        Background="Transparent" BorderThickness="0" Foreground="#777"
+                                        FontSize="10" FontFamily="Segoe UI" Cursor="Hand" Padding="6,0"/>
+                                <Button Content="&#xE710;" Click="OnNewProjectClick"
+                                        Style="{StaticResource RowActionButtonStyle}" ToolTip="New project…"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="PROJECTS" Foreground="#666"
+                                           FontSize="10" FontFamily="Segoe UI Semibold"/>
+                                <TextBlock x:Name="ProjectsAttentionText" Foreground="#d29922"
+                                           FontSize="10" FontFamily="Segoe UI Semibold" Margin="8,0,0,0"/>
+                            </StackPanel>
+                        </DockPanel>
+                        <TextBlock x:Name="ProjectsErrorText" Foreground="#ff9a92" FontSize="11"
+                                   TextWrapping="Wrap" Margin="0,0,8,4" Visibility="Collapsed"/>
+                        <ItemsControl x:Name="ProjectsList"/>
+                    </StackPanel>
+                </Border>
+
                 <Border x:Name="OpenFoldersSection" DockPanel.Dock="Top"
                         Background="#161616" BorderBrush="#2a2a2a" BorderThickness="0,0,0,1"
                         Visibility="Collapsed">

@@ -69,7 +69,7 @@ internal sealed class TerminalProcessManager : IDisposable
     /// Returns a space-separated invocation suitable to follow the wt.exe
     /// "-- " separator.
     /// </summary>
-    private string BuildShellInvocation(TerminalLaunchSpec spec, string? vsDevCmdPath)
+    internal string BuildShellInvocation(TerminalLaunchSpec spec, string? vsDevCmdPath)
     {
         switch (spec.Shell)
         {

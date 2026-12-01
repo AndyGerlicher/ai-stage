@@ -102,6 +102,7 @@ public partial class MainWindow : Window
         _agentStore = AgentRegistry.CreateAggregateStore();
         _agentBinder = new AgentSessionRowBinder(_agentStore, _repos, _openFolders, Dispatcher);
         _agentStore.Start();
+        StartProjects();
 
         Closed += (_, _) =>
         {
@@ -154,6 +155,7 @@ public partial class MainWindow : Window
 
         // Newly created node instances need to pick up live session state.
         _agentBinder?.ReapplyToCurrentRepos();
+        ApplyWorktreeTags();
 
         if (_repos.Count == 0)
         {
@@ -230,6 +232,8 @@ public partial class MainWindow : Window
     private void OpenPath(string path)
     {
         if (FrameWindowActivator.TryFocus(path))
+            return;
+        if (RedirectAgentWorktreeToProject(path))
             return;
 
         var session = _agentBinder?.FindSessionForPath(path);
@@ -441,6 +445,7 @@ public partial class MainWindow : Window
                 BranchPrefix = BranchPrefix,
             };
         }
+        _ = UnlinkProjectWorktreeAsync(wt.Path, "the worktree was reset in ai-stage");
 
         // Surface the reset slot in ai-frame: focus an existing window for
         // this folder if one is open, otherwise spin up a fresh ai-frame.
@@ -452,10 +457,14 @@ public partial class MainWindow : Window
         if (sender is not Button btn || btn.Tag is not WorktreeNode wt)
             return;
 
+        var hostedProjects = _projects.Where(p => string.Equals(Path.TrimEndingDirectorySeparator(p.Folder),
+            Path.TrimEndingDirectorySeparator(wt.Path), StringComparison.OrdinalIgnoreCase)).Select(p => p.Name).ToList();
         var confirm = MessageBox.Show(
             $"Delete worktree “{wt.Name}”?\n\n" +
             $"This will permanently delete the folder:\n{wt.Path}\n\n" +
-            "Any uncommitted changes will be lost.",
+            "Any uncommitted changes will be lost." +
+            (hostedProjects.Count == 0 ? "" :
+                $"\n\nProject {string.Join(", ", hostedProjects)} runs in this worktree; edit it afterwards to pick another folder."),
             "Delete worktree",
             MessageBoxButton.OKCancel,
             MessageBoxImage.Warning,
@@ -488,6 +497,7 @@ public partial class MainWindow : Window
         var parent = _repos.FirstOrDefault(r =>
             string.Equals(r.Path, wt.ParentRepoPath, StringComparison.OrdinalIgnoreCase));
         parent?.Worktrees.Remove(wt);
+        _ = UnlinkProjectWorktreeAsync(wt.Path, "the worktree was deleted in ai-stage");
     }
 
     private void ShowBusy(string message)

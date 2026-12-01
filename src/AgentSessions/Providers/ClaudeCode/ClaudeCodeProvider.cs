@@ -33,8 +33,11 @@ public sealed class ClaudeCodeProvider : IAgentProvider
     /// lines run unmodified.
     /// </para>
     /// </summary>
-    public string BuildLaunchCommand(string? initialPromptFile, string commands)
+    public string BuildLaunchCommand(string? initialPromptFile, string commands, AgentLaunchContext? context = null)
     {
+        if (context is not null)
+            throw new NotSupportedException("Automatic agent tool configuration is not supported for Claude Code.");
+
         var lines = LaunchCommandComposer.ParseLines(commands);
         if (lines.Count == 0)
             return "";
