@@ -16,10 +16,12 @@ public partial class MainWindow : Window
     private TerminalHostControl? _copilotHost;
     private FrameTab _activeTab = FrameTab.Agent;
     private ProjectBoardViewModel? _board;
+    private FrameTabShortcut? _tabShortcut;
     private Task? _startupTask;
     private Task? _bindingTask;
     private bool _closing;
     private bool _allowClose;
+    private string _shortcutError = "";
 
     public string WorkingDirectory { get; set; } = Environment.CurrentDirectory;
     /// <summary>Project whose board and coordinating agent this frame hosts; null for a plain session.</summary>
@@ -105,6 +107,16 @@ public partial class MainWindow : Window
         ProjectLabelText.Text = projectTitle;
         ProjectLabelText.ToolTip = WorkingDirectory;
 
+        try
+        {
+            _tabShortcut = new FrameTabShortcut(new WindowInteropHelper(this).Handle, Dispatcher,
+                reverse => SwitchToTab(FrameTabs.Next(_activeTab, reverse, HasBoard)));
+        }
+        catch (System.ComponentModel.Win32Exception ex)
+        {
+            _shortcutError = $"Native Ctrl+Tab unavailable: {ex.Message}";
+            StatusText.Text = _shortcutError;
+        }
 
         BoardTabButton.Visibility = HasBoard ? Visibility.Visible : Visibility.Collapsed;
         if (HasBoard)
@@ -199,6 +211,7 @@ public partial class MainWindow : Window
             {
                 _copilotHost.IsTerminalAttached ? "" : "Agent terminal unavailable.",
                 _consoleHost.IsTerminalAttached ? "" : "Console terminal unavailable.",
+                _shortcutError,
             }.Where(message => message.Length > 0));
             ApplyTabVisibility(focus: IsActive);
         }
@@ -251,6 +264,7 @@ public partial class MainWindow : Window
     {
         Hide();
         var failures = new List<string>();
+        _tabShortcut?.Dispose();
         try
         {
             if (_startupTask is not null) await _startupTask;
@@ -314,7 +328,7 @@ public partial class MainWindow : Window
 
     private void OnFrameKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Tab && (Keyboard.Modifiers & ModifierKeys.Control) != 0 &&
+        if (_tabShortcut is null && e.Key == Key.Tab && (Keyboard.Modifiers & ModifierKeys.Control) != 0 &&
             (Keyboard.Modifiers & ModifierKeys.Alt) == 0)
         {
             SwitchToTab(FrameTabs.Next(_activeTab, (Keyboard.Modifiers & ModifierKeys.Shift) != 0, HasBoard));
