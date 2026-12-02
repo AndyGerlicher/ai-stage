@@ -39,6 +39,8 @@ internal partial class WorkItemDetailsWindow : Window
         OwnerEditor.Text = _item?.Owner ?? "";
         BranchEditor.Text = _item?.Branch ?? "";
         WorktreeEditor.Text = _item?.Worktree ?? "";
+        BaseRefText.Text = _item?.BaseRef ?? "";
+        BaseCommitText.Text = _item?.BaseCommit ?? "";
         PullRequestEditor.Text = _item?.PullRequest ?? "";
         ResultEditor.Text = _item?.Result ?? "";
         DependsOnEditor.Text = _item is null ? "" : string.Join(", ", _item.DependsOn);

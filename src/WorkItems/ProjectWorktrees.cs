@@ -15,8 +15,8 @@ public static partial class ProjectWorktrees
     public const int MaxBranchNameLength = 40;
 
     /// <summary>Creates a worktree on a new branch. Refuses branch names that already exist.</summary>
-    /// <returns>The worktree path and the normalized branch name.</returns>
-    public static (string Path, string Branch) Create(string repoPath, string branchPrefix, string branch, string? startPoint = null)
+    /// <returns>The worktree path, normalized branch name, and resolved base.</returns>
+    public static ProjectWorktree Create(string repoPath, string branchPrefix, string branch, string? startPoint = null)
     {
         string repo = Path.TrimEndingDirectorySeparator(Path.GetFullPath(repoPath));
         string name = NormalizeBranch(branchPrefix, branch);
@@ -34,6 +34,13 @@ public static partial class ProjectWorktrees
             var head = Git(repo, TimeSpan.FromSeconds(10), "symbolic-ref", "--short", "refs/remotes/origin/HEAD");
             startPoint = head.Ok && head.Output.Length > 0 ? head.Output : "HEAD";
         }
+        string baseRef = startPoint.Trim();
+        var resolvedBase = Git(repo, TimeSpan.FromSeconds(10), "rev-parse", "--verify", "--end-of-options",
+            $"{baseRef}^{{commit}}");
+        if (!resolvedBase.Ok || resolvedBase.Output.Length == 0)
+            throw new WorkItemException(WorkItemErrorCode.WorktreeFailed,
+                $"Could not resolve worktree base '{baseRef}' to a commit: {resolvedBase.Error.Trim()}");
+        string baseCommit = resolvedBase.Output;
 
         string root = Path.Combine(parent, Path.GetFileName(repo) + ".wt");
         Directory.CreateDirectory(root);
@@ -48,10 +55,10 @@ public static partial class ProjectWorktrees
         try
         {
             string target = Path.Combine(root, AgentSlotPrefix + NextAgentSlot(root));
-            var created = Git(repo, TimeSpan.FromMinutes(2), "worktree", "add", "-b", name, target, startPoint.Trim());
+            var created = Git(repo, TimeSpan.FromMinutes(2), "worktree", "add", "-b", name, target, baseCommit);
             if (!created.Ok)
                 throw new WorkItemException(WorkItemErrorCode.WorktreeFailed, $"git worktree add failed: {created.Error.Trim()}");
-            return (target, name);
+            return new(target, name, baseRef, baseCommit);
         }
         finally
         {

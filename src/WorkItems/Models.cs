@@ -31,7 +31,13 @@ public sealed record ProjectSummary(Project Project, int Backlog, int Ready, int
 public sealed record WorkItem(Guid ProjectId, int Number, string Title, string Description, WorkItemState State,
     string? Owner, string? Branch, string? Worktree, string? PullRequest, string? Result,
     ImmutableArray<int> DependsOn, string? Question, string? Answer, long Version,
-    DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
+    DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt)
+{
+    public string? BaseRef { get; init; }
+    public string? BaseCommit { get; init; }
+}
+
+public sealed record ProjectWorktree(string Path, string Branch, string BaseRef, string BaseCommit);
 
 public sealed record WorkItemEvent(DateTimeOffset Timestamp, string Actor, string Text);
 
@@ -50,6 +56,8 @@ public sealed record WorkItemUpdate
     public string? Owner { get; init; }
     public string? Branch { get; init; }
     public string? Worktree { get; init; }
+    public string? BaseRef { get; init; }
+    public string? BaseCommit { get; init; }
     public string? PullRequest { get; init; }
     public string? Result { get; init; }
     public ImmutableArray<int>? DependsOn { get; init; }

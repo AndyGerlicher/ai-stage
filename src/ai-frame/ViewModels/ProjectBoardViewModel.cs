@@ -14,6 +14,7 @@ internal sealed class WorkItemCardViewModel(WorkItem item) : INotifyPropertyChan
     public string Links => string.Join(" · ", new[]
     {
         Item.Branch,
+        Item.BaseRef is null ? null : $"base {Item.BaseRef}",
         Item.PullRequest is null ? null : "PR",
         Item.DependsOn.IsEmpty ? null : "after " + string.Join(", ", Item.DependsOn.Select(n => $"#{n}")),
     }.Where(text => text is not null));

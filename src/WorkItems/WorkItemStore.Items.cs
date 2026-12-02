@@ -65,6 +65,7 @@ public sealed partial class WorkItemStore
         {
             var project = ReadProject(c, t, projectId, writable: true);
             var item = ReadItem(c, t, projectId, number);
+            bool worktreeChanged = update.Worktree is not null && worktree != item.Worktree;
             var changes = new List<string>();
             var updated = item;
 
@@ -81,6 +82,13 @@ public sealed partial class WorkItemStore
             updated = Text(updated, update.Owner, item.Owner, "owner", (i, v) => i with { Owner = v }, changes);
             updated = Text(updated, update.Branch, item.Branch, "branch", (i, v) => i with { Branch = v }, changes);
             updated = Text(updated, worktree, item.Worktree, "worktree", (i, v) => i with { Worktree = v }, changes);
+            if (worktreeChanged)
+            {
+                updated = Text(updated, "", updated.BaseRef, "base ref", (i, v) => i with { BaseRef = v }, changes);
+                updated = Text(updated, "", updated.BaseCommit, "base commit", (i, v) => i with { BaseCommit = v }, changes);
+            }
+            updated = Text(updated, update.BaseRef, updated.BaseRef, "base ref", (i, v) => i with { BaseRef = v }, changes);
+            updated = Text(updated, update.BaseCommit, updated.BaseCommit, "base commit", (i, v) => i with { BaseCommit = v }, changes);
             updated = Text(updated, update.PullRequest, item.PullRequest, "pull request", (i, v) => i with { PullRequest = v }, changes);
             updated = Text(updated, update.Result, item.Result, "result", (i, v) => i with { Result = v }, changes);
             if (update.DependsOn is { } requested)

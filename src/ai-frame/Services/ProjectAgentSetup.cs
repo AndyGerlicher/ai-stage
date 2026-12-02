@@ -101,8 +101,11 @@ internal static class ProjectAgentSetup
               and integration work directly when that's the clearest path. Keep the board current at meaningful
               milestones, and choose the decomposition that produces coherent, reviewable changes.
             - Sub-agents share this checkout unless they get their own, and parallel edits in one folder collide.
-              create_worktree gives an item its own branch and worktree; use it rather than git worktree add.
+              create_worktree gives an item its own branch and worktree; use it rather than git worktree add. For
+              dependent code, pass the prerequisite item's branch or commit as startPoint; DependsOn is not Git ancestry.
+              The tool records the resolved base ref and commit on the item.
             - When you need a decision, use ask_human on the item and ask the user here. Record their answer on the item.
+              Board answers do not notify or resume you, so reread the item after the user responds before continuing.
             - Item numbers only exist on this local board. Never put them in commits, branch names, PR text, code or files.
             - If the board tools don't appear, the same tools work through:
               powershell -NoProfile -ExecutionPolicy Bypass -File "{commandFile}" <tool> [-ArgumentsFile <JSON file>]

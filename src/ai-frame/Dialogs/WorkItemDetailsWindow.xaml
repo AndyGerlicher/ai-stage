@@ -40,7 +40,7 @@
                 <DockPanel>
                     <Button DockPanel.Dock="Right" Content="Record answer" Click="OnAnswer"/>
                     <TextBlock TextWrapping="Wrap" Foreground="#666666" VerticalAlignment="Center"
-                               Text="Recorded on the card. The agent sees it the next time it reads the board; telling it in the conversation is faster."/>
+                               Text="Saved to the board only; this does not notify or resume the agent. Continue in the agent conversation and ask it to reread this item."/>
                 </DockPanel>
             </StackPanel>
         </Border>
@@ -72,6 +72,10 @@
                                 <TextBox x:Name="BranchEditor"/>
                                 <Label Content="_Worktree" Target="{Binding ElementName=WorktreeEditor}"/>
                                 <TextBox x:Name="WorktreeEditor"/>
+                                <Label Content="Base ref"/>
+                                <TextBox x:Name="BaseRefText" IsReadOnly="True"/>
+                                <Label Content="Base commit"/>
+                                <TextBox x:Name="BaseCommitText" IsReadOnly="True" FontFamily="Consolas"/>
                                 <Label Content="_Pull request" Target="{Binding ElementName=PullRequestEditor}"/>
                                 <DockPanel>
                                     <Button x:Name="OpenPullRequestButton" DockPanel.Dock="Right" Content="Open" Margin="4,0,0,8"

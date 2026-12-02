@@ -34,6 +34,8 @@ public sealed class ProjectAgentSetupTests : IDisposable
         Assert.Contains("# Project: Linux migration", brief);
         Assert.Contains("Turn the step-1 branch into small PRs.", brief);
         Assert.Contains("Never put them in commits", brief);
+        Assert.Contains("DependsOn is not Git ancestry", brief);
+        Assert.Contains("Board answers do not notify or resume you", brief);
         Assert.Contains($"powershell -NoProfile -ExecutionPolicy Bypass -File \"{Path.Combine(_directory, "board.ps1")}\"", brief);
         Assert.True(brief.Split('\n').Length < 30, "The brief should stay short.");
     }

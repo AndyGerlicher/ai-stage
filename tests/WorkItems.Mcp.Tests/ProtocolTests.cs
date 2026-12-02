@@ -94,8 +94,12 @@ public sealed class ProtocolTests
         string path = created.GetProperty("path").GetString()!;
         Assert.Equal(Path.Combine(Path.GetDirectoryName(repo)!, "repo.wt", "a1"), path);
         Assert.Equal("user/split-1", created.GetProperty("branch").GetString());
+        Assert.Equal("HEAD", created.GetProperty("baseRef").GetString());
+        Assert.Equal(TestDatabase.Git(repo, "rev-parse", "HEAD"), created.GetProperty("baseCommit").GetString());
         Assert.Equal("user/split-1", TestDatabase.Git(path, "branch", "--show-current"));
-        Assert.Equal(path, probe.Store.GetItem(project.Id, 1).Worktree);
+        var linked = probe.Store.GetItem(project.Id, 1);
+        Assert.Equal(path, linked.Worktree);
+        Assert.Equal(("HEAD", created.GetProperty("baseCommit").GetString()), (linked.BaseRef, linked.BaseCommit));
         await client.CallAsync("create_worktree", new { branch = "split-1", startPoint = "HEAD" }, "InvalidArgument");
         await client.CompleteAsync();
     }

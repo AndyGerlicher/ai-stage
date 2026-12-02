@@ -61,11 +61,17 @@ public sealed class StoreTests : IDisposable
     public void Updates_change_only_supplied_fields_and_empty_strings_clear_them()
     {
         var item = store.CreateItem(project.Id, new("Item", "Details", Owner: "A"), "agent");
-        item = store.UpdateItem(project.Id, item.Number, new() { Branch = "user/linux", PullRequest = "https://example/pr/1" }, "agent");
+        item = store.UpdateItem(project.Id, item.Number, new()
+        {
+            Branch = "user/linux",
+            BaseRef = "user/previous",
+            BaseCommit = "abc123",
+            PullRequest = "https://example/pr/1",
+        }, "agent");
         item = store.UpdateItem(project.Id, item.Number, new() { Owner = "", Title = "Renamed" }, "agent");
 
-        Assert.Equal(("Renamed", "Details", (string?)null, "user/linux", "https://example/pr/1"),
-            (item.Title, item.Description, item.Owner, item.Branch, item.PullRequest));
+        Assert.Equal(("Renamed", "Details", (string?)null, "user/linux", "user/previous", "abc123", "https://example/pr/1"),
+            (item.Title, item.Description, item.Owner, item.Branch, item.BaseRef, item.BaseCommit, item.PullRequest));
         var unchanged = store.UpdateItem(project.Id, item.Number, new() { Title = "Renamed" }, "agent");
         Assert.Equal(item.Version, unchanged.Version);
     }
@@ -193,10 +199,21 @@ public sealed class StoreTests : IDisposable
         Directory.CreateDirectory(Path.Combine(root, "git", "repo.wt", "1"));
         Directory.CreateDirectory(Path.Combine(root, "git", "repo.wt", "a1"));
 
-        var (path, branch) = ProjectWorktrees.Create(repo, "user/", "Split: Scheduler PR", "HEAD");
+        var created = ProjectWorktrees.Create(repo, "user/", "Split: Scheduler PR", "HEAD");
+        string path = created.Path;
+        string branch = created.Branch;
         Assert.Equal(Path.Combine(root, "git", "repo.wt", "a2"), path);
         Assert.Equal("user/split-scheduler-pr", branch);
         Assert.Equal(branch, Git(path, "branch", "--show-current"));
+        Assert.Equal("HEAD", created.BaseRef);
+        Assert.Equal(Git(repo, "rev-parse", "HEAD"), created.BaseCommit);
+        Assert.Equal(created.BaseCommit, Git(path, "rev-parse", "HEAD"));
+        var dependent = ProjectWorktrees.Create(repo, "user/", "Follow-up", branch);
+        Assert.Equal(branch, dependent.BaseRef);
+        Assert.Equal(created.BaseCommit, dependent.BaseCommit);
+        Assert.Equal(dependent.BaseCommit, Git(dependent.Path, "rev-parse", "HEAD"));
+        Assert.Equal(WorkItemErrorCode.WorktreeFailed,
+            Throws(() => ProjectWorktrees.Create(repo, "user/", "Missing base", "missing-base")));
         Assert.True(ProjectWorktrees.IsAgentSlot(path));
         Assert.False(ProjectWorktrees.IsAgentSlot(Path.Combine(root, "git", "repo.wt", "1")));
         Assert.Equal(WorkItemErrorCode.InvalidArgument,
@@ -214,8 +231,16 @@ public sealed class StoreTests : IDisposable
         Assert.Equal(WorkItemErrorCode.InvalidArgument,
             Throws(() => store.UpdateItem(project.Id, item.Number, new() { Worktree = @"..\repo.wt\a1" }, "agent")));
 
-        item = store.UpdateItem(project.Id, item.Number, new() { Worktree = root.Replace('\\', '/') + "/repo.wt/a1/" }, "agent");
+        item = store.UpdateItem(project.Id, item.Number, new()
+        {
+            Worktree = root.Replace('\\', '/') + "/repo.wt/a1/",
+            BaseRef = "main",
+            BaseCommit = "abc123",
+        }, "agent");
         Assert.Equal(Path.Combine(root, "repo.wt", "a1"), item.Worktree);
+        item = store.UpdateItem(project.Id, item.Number, new() { Worktree = Path.Combine(root, "repo.wt", "a2") }, "agent");
+        Assert.Null(item.BaseRef);
+        Assert.Null(item.BaseCommit);
     }
 
     [Fact]

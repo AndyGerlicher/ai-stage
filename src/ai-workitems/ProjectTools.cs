@@ -67,6 +67,8 @@ public sealed class ProjectTools(WorkItemStore store, ProjectScope scope)
         [Description("Who owns it.")] string? owner = null,
         [Description("Git branch for this work.")] string? branch = null,
         [Description("Absolute path of the worktree folder for this work.")] string? worktree = null,
+        [Description("Git ref this item's worktree was based on.")] string? baseRef = null,
+        [Description("Resolved commit SHA the worktree started from.")] string? baseCommit = null,
         [Description("Pull request URL.")] string? pullRequest = null,
         [Description("Outcome summary.")] string? result = null,
         [Description("Complete list of item numbers this depends on.")] int[]? dependsOn = null,
@@ -85,6 +87,8 @@ public sealed class ProjectTools(WorkItemStore store, ProjectScope scope)
                 Owner = owner,
                 Branch = branch,
                 Worktree = worktree,
+                BaseRef = baseRef,
+                BaseCommit = baseCommit,
                 PullRequest = pullRequest,
                 Result = result,
                 DependsOn = dependsOn is null ? null : [.. dependsOn],
@@ -103,7 +107,8 @@ public sealed class ProjectTools(WorkItemStore store, ProjectScope scope)
 
     [McpServerTool(Name = "ask_human", OpenWorld = false)]
     [Description("Move an item to NeedsHuman with the question you need answered; it shows up as needing attention. " +
-        "This does not deliver the question: also ask it in the conversation. Record the reply with update_item's answer.")]
+        "Also ask the question in the conversation. An answer recorded on the board does not notify or resume the agent; " +
+        "check the item's Answer before continuing.")]
     public CallToolResult AskHuman(
         [Description("Item number.")] int item,
         [Description("The specific question.")] string question,
@@ -124,10 +129,13 @@ public sealed class ProjectTools(WorkItemStore store, ProjectScope scope)
     [McpServerTool(Name = "create_worktree", OpenWorld = false)]
     [Description("Create a Git worktree on a new branch so work can proceed in parallel without sharing a checkout. " +
         "It lands in a short agent slot (<repo>.wt\\a<n>). The branch gets the user's prefix and is shortened to " +
-        "lowercase kebab-case; existing branch names are refused. Optionally links the worktree to an item.")]
+        "lowercase kebab-case; existing branch names are refused. The resolved starting ref and commit are recorded. " +
+        "For coding work that depends on another item's code, pass that item's branch or commit as startPoint; " +
+        "item dependencies alone do not set Git ancestry. Optionally links the worktree to an item.")]
     public CallToolResult CreateWorktree(
         [Description("Short descriptive branch name, e.g. 'linux-scheduler'. Don't include item numbers; branches appear in PRs.")] string branch,
-        [Description("Commit or branch to start from. Default: origin's default branch after fetching.")] string? startPoint = null,
+        [Description("Commit or branch to start from. Use the prerequisite item's branch or commit for dependent code. " +
+            "Default: origin's default branch after fetching.")] string? startPoint = null,
         [Description("Item number to link the worktree and branch to.")] int? item = null,
         [Description(ActorDescription)] string? actor = null) =>
         ToolResults.Run(() =>
@@ -136,11 +144,17 @@ public sealed class ProjectTools(WorkItemStore store, ProjectScope scope)
             if (project.IsArchived)
                 throw new WorkItemException(WorkItemErrorCode.ArchivedProject, $"Project '{project.Name}' is archived.");
             if (item is { } number) store.GetItem(scope.ProjectId, number);
-            var (path, name) = ProjectWorktrees.Create(project.RepoPath, scope.BranchPrefix, branch, startPoint);
+            var created = ProjectWorktrees.Create(project.RepoPath, scope.BranchPrefix, branch, startPoint);
             WorkItem? linked = item is { } n
-                ? store.UpdateItem(scope.ProjectId, n, new() { Branch = name, Worktree = path }, Actor(actor))
+                ? store.UpdateItem(scope.ProjectId, n, new()
+                {
+                    Branch = created.Branch,
+                    Worktree = created.Path,
+                    BaseRef = created.BaseRef,
+                    BaseCommit = created.BaseCommit,
+                }, Actor(actor))
                 : null;
-            return new { Path = path, Branch = name, Item = linked };
+            return new { created.Path, created.Branch, created.BaseRef, created.BaseCommit, Item = linked };
         });
 
     private static string Actor(string? actor) => string.IsNullOrWhiteSpace(actor) ? "agent" : actor.Trim();
