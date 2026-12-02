@@ -10,6 +10,8 @@ internal sealed class WorktreeNode : ObservableNode
 {
     private AgentSessionStatus? _copilotState;
     private int _copilotSessionCount;
+    private string _projectTag = "";
+    private bool _isFinished;
 
     public required string Name { get; init; }
     public required string Path { get; init; }
@@ -50,5 +52,22 @@ internal sealed class WorktreeNode : ObservableNode
     {
         get => _copilotSessionCount;
         set => SetField(ref _copilotSessionCount, value);
+    }
+
+    /// <summary>Project item linked to this worktree, e.g. "Linux migration #4 · Working"; empty when none.</summary>
+    public string ProjectTag
+    {
+        get => _projectTag;
+        set => SetField(ref _projectTag, value);
+    }
+
+    /// <summary>Created by a project agent in an <c>a&lt;n&gt;</c> slot; hidden from the repo list by default.</summary>
+    public bool IsAgent => WorkItems.ProjectWorktrees.IsAgentSlot(Path);
+
+    /// <summary>Agent worktree whose linked items are all done (or that no open item links to).</summary>
+    public bool IsFinished
+    {
+        get => _isFinished;
+        set => SetField(ref _isFinished, value);
     }
 }

@@ -18,12 +18,12 @@ public enum ConsoleShell
 /// inside Windows Terminal, and an optional command line to execute after
 /// the shell finishes its own startup.
 /// </summary>
-internal sealed record TerminalLaunchSpec(ConsoleShell Shell, string? InitCommand)
+internal sealed record TerminalLaunchSpec(ConsoleShell Shell, string? InitCommand, bool UseCmdSyntax = false)
 {
     /// <summary>Default Console-tab spec (VsDevCmd, no init command).</summary>
     public static TerminalLaunchSpec ConsoleDefault { get; } = new(ConsoleShell.VsDevCmd, null);
 
     /// <summary>Spec for the agent tab: VsDevCmd shell, agent CLI as the init command.</summary>
     public static TerminalLaunchSpec ForAgent(ConsoleShell consoleShell, string agentCommand) =>
-        new(consoleShell, agentCommand);
+        new(consoleShell, agentCommand, UseCmdSyntax: true);
 }

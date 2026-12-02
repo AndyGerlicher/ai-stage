@@ -23,6 +23,7 @@ if (Test-Path $publishDir)
 }
 
 $apps = @(
+    @{ Name = 'ai-workitems'; Project = 'src/ai-workitems/ai-workitems.csproj' }
     @{ Name = 'ai-stage'; Project = 'src/ai-stage/ai-stage.csproj' }
     @{ Name = 'ai-frame'; Project = 'src/ai-frame/ai-frame.csproj' }
 )

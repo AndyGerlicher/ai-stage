@@ -10,8 +10,8 @@ if (-not $FrameExePath) {
     # Auto-detect: look for ai-frame.exe next to this script or in typical build output
     $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
     $candidates = @(
-        (Join-Path $scriptDir "..\src\ai-frame\bin\Release\net10.0-windows\ai-frame.exe"),
-        (Join-Path $scriptDir "..\src\ai-frame\bin\Debug\net10.0-windows\ai-frame.exe")
+        (Join-Path $scriptDir "..\src\ai-frame\bin\Release\net11.0-windows\ai-frame.exe"),
+        (Join-Path $scriptDir "..\src\ai-frame\bin\Debug\net11.0-windows\ai-frame.exe")
     )
     foreach ($c in $candidates) {
         if (Test-Path $c) {

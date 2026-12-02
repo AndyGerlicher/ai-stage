@@ -1,9 +1,12 @@
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Threading;
 using AgentSessions;
 using AiFrame.Controls;
 using AiFrame.Native;
 using AiFrame.Services;
+using AiFrame.ViewModels;
 
 namespace AiFrame;
 
@@ -11,9 +14,20 @@ public partial class MainWindow : Window
 {
     private TerminalHostControl? _consoleHost;
     private TerminalHostControl? _copilotHost;
-    private int _activeTab = 1; // 0 = Console, 1 = Agent (Agent is default)
+    private FrameTab _activeTab = FrameTab.Agent;
+    private ProjectBoardViewModel? _board;
+    private FrameTabShortcut? _tabShortcut;
+    private Task? _startupTask;
+    private Task? _bindingTask;
+    private bool _closing;
+    private bool _allowClose;
+    private string _shortcutError = "";
 
     public string WorkingDirectory { get; set; } = Environment.CurrentDirectory;
+    /// <summary>Project whose board and coordinating agent this frame hosts; null for a plain session.</summary>
+    public Guid? ProjectId { get; set; }
+
+    private bool HasBoard => ProjectId is not null;
 
     /// <summary>
     /// Optional path to a UTF-8 text file containing an initial prompt for the agent.
@@ -65,9 +79,26 @@ public partial class MainWindow : Window
         Native.WindowEffects.EnableThinBorder(this);
         Icon = new System.Windows.Media.Imaging.BitmapImage(
             new Uri("pack://application:,,,/Resources/app-icon.png"));
+        BoardPanel.ReturnToAgentRequested += (_, _) => SwitchToTab(FrameTab.Agent);
+        BoardPanel.RetryRequested += async (_, _) =>
+        {
+            if (!HasBoard || _closing || _board is not null || _bindingTask is { IsCompleted: false }) return;
+            _bindingTask = BindBoardAsync();
+            await _bindingTask;
+            if (_board is not null)
+                _board.IntegrationStatus = "Board tools weren't connected when the agent started. Reopen the project to connect them.";
+        };
+        PreviewKeyDown += OnFrameKeyDown;
     }
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        _startupTask = StartFrameAsync();
+        try { await _startupTask; }
+        catch (Exception ex) { StatusText.Text = $"Startup failed: {ex.Message}"; }
+    }
+
+    private async Task StartFrameAsync()
     {
         string projectTitle = GetProjectTitle();
         Title = projectTitle;
@@ -76,6 +107,30 @@ public partial class MainWindow : Window
         ProjectLabelText.Text = projectTitle;
         ProjectLabelText.ToolTip = WorkingDirectory;
 
+        try
+        {
+            _tabShortcut = new FrameTabShortcut(new WindowInteropHelper(this).Handle, Dispatcher,
+                reverse => SwitchToTab(FrameTabs.Next(_activeTab, reverse, HasBoard)));
+        }
+        catch (System.ComponentModel.Win32Exception ex)
+        {
+            _shortcutError = $"Native Ctrl+Tab unavailable: {ex.Message}";
+            StatusText.Text = _shortcutError;
+        }
+
+        BoardTabButton.Visibility = HasBoard ? Visibility.Visible : Visibility.Collapsed;
+        if (HasBoard)
+        {
+            _bindingTask = BindBoardAsync();
+            await _bindingTask;
+            if (_board is not null)
+            {
+                Title = $"{_board.Project.Name} — {projectTitle}";
+                ProjectLabelText.Text = Title;
+            }
+        }
+        if (_closing) return;
+
         // Resolve provider + launch command up front so the tab title can be set
         // before terminal attach. AgentCommandOverride bypasses provider lookup.
         string command;
@@ -83,6 +138,8 @@ public partial class MainWindow : Window
         {
             command = AgentCommandOverride;
             AgentDisplayName = AgentTitleOverride ?? "Agent";
+            if (_board is not null)
+                _board.IntegrationStatus = "Board tools not connected: raw agent commands aren't modified.";
         }
         else
         {
@@ -100,7 +157,21 @@ public partial class MainWindow : Window
             }
             AgentDisplayName = AgentTitleOverride ?? provider.DisplayName;
             string commands = AgentLaunchCommands ?? provider.DefaultLaunchCommands;
-            command = provider.BuildLaunchCommand(InitialPromptFile, commands);
+            ProjectAgentLaunch? setup = null;
+            if (_board is not null)
+            {
+                try
+                {
+                    var project = await _board.EnsureManagerSessionAsync();
+                    setup = ProjectAgentSetup.Prepare(provider, commands, project, BranchPrefix);
+                    _board.IntegrationStatus = setup.Message;
+                }
+                catch (Exception ex)
+                {
+                    _board.IntegrationStatus = $"Board tools not connected: {ex.Message}";
+                }
+            }
+            command = provider.BuildLaunchCommand(InitialPromptFile, commands, setup?.LaunchContext);
         }
         CopilotTabButton.Content = "★ " + AgentDisplayName;
 
@@ -112,8 +183,14 @@ public partial class MainWindow : Window
         TerminalContainer.Children.Add(_copilotHost);
         TerminalContainer.Children.Add(_consoleHost);
 
-        // Agent visible by default, Console hidden
-        _consoleHost.Visibility = Visibility.Collapsed;
+        // Build both host HWNDs before hiding any tab. Attach may complete after a tab switch.
+        await Dispatcher.InvokeAsync(() =>
+        {
+            TerminalContainer.Visibility = Visibility.Visible;
+            TerminalContainer.UpdateLayout();
+            ApplyTabVisibility(focus: false);
+        }, DispatcherPriority.Loaded);
+        if (_closing) return;
 
         StatusText.Text = "Starting terminals…";
 
@@ -126,10 +203,17 @@ public partial class MainWindow : Window
         {
             // Launch Agent first (primary tab), then Console — sequential to avoid WT merging
             await _copilotHost.AttachTerminalAsync(WorkingDirectory, vsDevCmdPath, agentSpec);
+            ApplyTabVisibility(focus: false);
+            if (_closing) return;
             await _consoleHost.AttachTerminalAsync(WorkingDirectory, vsDevCmdPath, consoleSpec);
 
-            StatusText.Text = "";
-            _copilotHost.FocusTerminal();
+            StatusText.Text = string.Join(" ", new[]
+            {
+                _copilotHost.IsTerminalAttached ? "" : "Agent terminal unavailable.",
+                _consoleHost.IsTerminalAttached ? "" : "Console terminal unavailable.",
+                _shortcutError,
+            }.Where(message => message.Length > 0));
+            ApplyTabVisibility(focus: IsActive);
         }
         catch (Exception ex)
         {
@@ -137,46 +221,120 @@ public partial class MainWindow : Window
         }
     }
 
+    private async Task BindBoardAsync()
+    {
+        if (_board is not null) return;
+        try
+        {
+            _board = await ProjectBoardViewModel.OpenAsync(ProjectId!.Value);
+            if (_closing) return;
+            BoardPanel.Bind(_board);
+            BoardTabButton.Content = _board.TabLabel;
+            _board.PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName == nameof(ProjectBoardViewModel.TabLabel))
+                    BoardTabButton.Content = _board.TabLabel;
+                if (args.PropertyName is nameof(ProjectBoardViewModel.LoadError) or nameof(ProjectBoardViewModel.IntegrationStatus))
+                    BoardTabButton.ToolTip = $"{_board.IntegrationStatus}\n{_board.LoadError}\nCtrl+Tab / Ctrl+Shift+Tab";
+            };
+            _board.StartPolling();
+        }
+        catch (Exception ex)
+        {
+            BoardPanel.ShowBindingError(ex.Message);
+            BoardTabButton.Content = "▤ Board (!)";
+        }
+    }
+
     private void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
-        _consoleHost?.Dispose();
-        _copilotHost?.Dispose();
+        if (_allowClose) return;
+        e.Cancel = true;
+        if (_closing) return;
+        _closing = true;
+        // WPF can't change visibility inside Closing; hide and clean up right after it.
+        _ = Dispatcher.InvokeAsync(CloseFrameAsync);
+    }
+
+    /// <summary>
+    /// Hides the frame at once, then waits for any terminal still starting (disposing a host mid-launch would
+    /// orphan its Windows Terminal window) before disposing hosts and the board and really closing.
+    /// </summary>
+    private async Task CloseFrameAsync()
+    {
+        Hide();
+        var failures = new List<string>();
+        _tabShortcut?.Dispose();
+        try
+        {
+            if (_startupTask is not null) await _startupTask;
+            if (_bindingTask is not null) await _bindingTask;
+        }
+        catch (Exception ex) { failures.Add($"Startup: {ex.Message}"); }
+        try { _consoleHost?.Dispose(); }
+        catch (Exception ex) { failures.Add($"Console cleanup: {ex.Message}"); }
+        try { _copilotHost?.Dispose(); }
+        catch (Exception ex) { failures.Add($"Agent cleanup: {ex.Message}"); }
+        if (_board is not null)
+        {
+            try { await _board.DisposeAsync(); }
+            catch (Exception ex) { failures.Add($"Board: {ex.Message}"); }
+        }
+        if (failures.Count > 0)
+            MessageBox.Show(string.Join("\n", failures), "Frame cleanup failed",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        _allowClose = true;
+        Close();
     }
 
     #region Tab Switching
 
-    private void OnConsoleTabClick(object sender, RoutedEventArgs e) => SwitchToTab(0);
-    private void OnCopilotTabClick(object sender, RoutedEventArgs e) => SwitchToTab(1);
+    private void OnConsoleTabClick(object sender, RoutedEventArgs e) => SwitchToTab(FrameTab.Console);
+    private void OnCopilotTabClick(object sender, RoutedEventArgs e) => SwitchToTab(FrameTab.Agent);
+    private void OnBoardTabClick(object sender, RoutedEventArgs e) => SwitchToTab(FrameTab.Board);
 
-    private void SwitchToTab(int tab)
+    private void SwitchToTab(FrameTab tab)
     {
-        if (_consoleHost is null || _copilotHost is null) return;
-
+        if (_closing || tab == FrameTab.Board && !HasBoard) return;
         _activeTab = tab;
+        ApplyTabVisibility(focus: true);
+    }
 
-        if (tab == 0)
+    private void ApplyTabVisibility(bool focus)
+    {
+        bool agent = _activeTab == FrameTab.Agent;
+        bool console = _activeTab == FrameTab.Console;
+        _consoleHost?.SetVisible(false);
+        _copilotHost?.SetVisible(false);
+        if (_consoleHost is not null) _consoleHost.Visibility = console ? Visibility.Visible : Visibility.Collapsed;
+        if (_copilotHost is not null) _copilotHost.Visibility = agent ? Visibility.Visible : Visibility.Collapsed;
+        TerminalContainer.Visibility = agent || console ? Visibility.Visible : Visibility.Collapsed;
+        BoardPanel.Visibility = _activeTab == FrameTab.Board ? Visibility.Visible : Visibility.Collapsed;
+        ConsoleTabButton.Tag = console ? "active" : "inactive";
+        CopilotTabButton.Tag = agent ? "active" : "inactive";
+        BoardTabButton.Tag = _activeTab == FrameTab.Board ? "active" : "inactive";
+        var host = agent ? _copilotHost : console ? _consoleHost : null;
+        host?.SetVisible(true);
+        if (focus)
         {
-            _consoleHost.Visibility = Visibility.Visible;
-            _copilotHost.Visibility = Visibility.Collapsed;
-            _consoleHost.SetVisible(true);
-            _copilotHost.SetVisible(false);
-            _consoleHost.FocusTerminal();
-            ConsoleTabButton.Tag = "active";
-            CopilotTabButton.Tag = "inactive";
-        }
-        else
-        {
-            _copilotHost.Visibility = Visibility.Visible;
-            _consoleHost.Visibility = Visibility.Collapsed;
-            _copilotHost.SetVisible(true);
-            _consoleHost.SetVisible(false);
-            _copilotHost.FocusTerminal();
-            CopilotTabButton.Tag = "active";
-            ConsoleTabButton.Tag = "inactive";
+            if (host is not null) host.FocusTerminal();
+            else
+            {
+                Win32.SetFocus(new WindowInteropHelper(this).Handle);
+                Keyboard.Focus(BoardPanel);
+            }
         }
     }
 
-    private void ToggleTab() => SwitchToTab(_activeTab == 0 ? 1 : 0);
+    private void OnFrameKeyDown(object sender, KeyEventArgs e)
+    {
+        if (_tabShortcut is null && e.Key == Key.Tab && (Keyboard.Modifiers & ModifierKeys.Control) != 0 &&
+            (Keyboard.Modifiers & ModifierKeys.Alt) == 0)
+        {
+            SwitchToTab(FrameTabs.Next(_activeTab, (Keyboard.Modifiers & ModifierKeys.Shift) != 0, HasBoard));
+            e.Handled = true;
+        }
+    }
 
     #endregion
 

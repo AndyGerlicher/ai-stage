@@ -1,6 +1,8 @@
 # ai-frame
 
-A lightweight app that opens two Windows Terminal tabs in a single window — one for your console and one for [GitHub Copilot CLI](https://githubnext.com/projects/copilot-cli). Both terminals open with the VS Developer Command Prompt.
+A lightweight app that hosts your agent, console, and (for projects) a board
+in a single window. Both terminals use Windows Terminal, with the VS Developer
+Command Prompt by default.
 
 ## Quick Start
 
@@ -19,8 +21,33 @@ ai-frame.exe
 
 | Shortcut | Action |
 |----------|--------|
-| `Ctrl+Tab` | Switch between Console and Copilot tabs |
+| `Ctrl+Tab` | Cycle Agent and Console, plus Board for projects |
+| `Ctrl+Shift+Tab` | Cycle tabs in reverse |
 
+## Projects
+
+`--project <id>` opens a project (created in ai-stage) instead of a plain
+folder session. The folder defaults to the project's folder.
+
+```powershell
+ai-frame.exe --project 6f0c1e2a-...
+```
+
+A project frame adds a **Board** tab: Backlog, Ready, Working, Needs you, Done.
+Drag cards between columns or open one to edit it, add notes, or answer its
+question. The tab shows how many items need you.
+
+For direct `copilot` launches the frame writes, under
+`%LOCALAPPDATA%\ai-stage\work-items\projects\<id>\`:
+
+- `mcp.json`: the `ai-workitems` MCP server scoped to the project,
+- `instructions\project.instructions.md`: a short brief for the coordinating agent,
+- `board.ps1`: the same tools from a shell, for when Copilot doesn't surface them.
+
+It then starts Copilot with those plus `--session-id <project conversation>`, so
+reopening the project resumes its conversation with the board attached. Nothing
+is written to your repository or global Copilot configuration. Other launch
+commands run unchanged, and the Board tab says the tools aren't connected.
 ## Explorer Integration
 
 Right-click any folder → **Open with ai-frame**
@@ -35,7 +62,7 @@ Right-click any folder → **Open with ai-frame**
 
 ## Building
 
-Requires [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
+Requires [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0).
 
 ```
 dotnet build

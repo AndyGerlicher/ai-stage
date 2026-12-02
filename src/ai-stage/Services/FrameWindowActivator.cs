@@ -10,8 +10,8 @@ namespace AiStage.Services;
 
 /// <summary>
 /// Brings a running <c>ai-frame.exe</c> window to the foreground by matching
-/// the requested folder against the folder argument on each ai-frame
-/// instance's command line.
+/// the requested folder or project against each ai-frame instance's
+/// command line.
 ///
 /// This is the primary focus strategy for ai-frame-hosted sessions because
 /// the agent process is *not* a descendant of ai-frame (ai-frame spawns
@@ -24,10 +24,11 @@ namespace AiStage.Services;
 internal static class FrameWindowActivator
 {
     /// <summary>
-    /// If any running ai-frame.exe has <paramref name="folder"/> as its
-    /// positional folder argument, restores and foregrounds its main
-    /// window and returns true. Returns false on no match, no visible
-    /// window yet, or any inspection failure.
+    /// If a running plain (non-project) ai-frame.exe has <paramref name="folder"/>
+    /// as its positional folder argument, restores and foregrounds its main
+    /// window and returns true. Project frames often run in the same folder,
+    /// so they're matched only by <see cref="TryFocusProject"/>. Returns false
+    /// on no match, no visible window yet, or any inspection failure.
     /// </summary>
     public static bool TryFocus(string folder)
     {
@@ -36,6 +37,34 @@ internal static class FrameWindowActivator
         string target = NormalizePath(folder);
         if (target.Length == 0) return false;
 
+        return TryFocusMatching(args => args.ProjectId is null && args.Folder is { } f
+            && string.Equals(NormalizePath(f), target, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>Foregrounds the ai-frame hosting <paramref name="projectId"/>, if one is running.</summary>
+    public static bool TryFocusProject(Guid projectId) =>
+        TryFocusMatching(args => args.ProjectId == projectId);
+
+    /// <summary>True when an ai-frame is hosting <paramref name="projectId"/>, even without a visible window yet.</summary>
+    public static bool IsProjectOpen(Guid projectId)
+    {
+        bool found = false;
+        TryFocusMatching(args => found |= args.ProjectId == projectId, focus: false);
+        return found;
+    }
+
+    /// <summary>True when any ai-frame (plain or project) runs in <paramref name="folder"/>.</summary>
+    public static bool IsFolderOpen(string folder)
+    {
+        string target = NormalizePath(folder);
+        bool found = false;
+        TryFocusMatching(args => found |= args.Folder is { } f
+            && string.Equals(NormalizePath(f), target, StringComparison.OrdinalIgnoreCase), focus: false);
+        return found;
+    }
+
+    private static bool TryFocusMatching(Func<FrameArguments, bool> match, bool focus = true)
+    {
         Process[] candidates;
         try
         {
@@ -53,7 +82,8 @@ internal static class FrameWindowActivator
                 try
                 {
                     if (p.HasExited) continue;
-                    if (!FolderArgMatches(p.Id, target)) continue;
+                    if (!match(ParseArguments(TryGetCommandLine(p.Id)))) continue;
+                    if (!focus) continue;
 
                     IntPtr hwnd = p.MainWindowHandle;
                     if (hwnd == IntPtr.Zero) continue;
@@ -79,38 +109,38 @@ internal static class FrameWindowActivator
         return false;
     }
 
+    internal sealed record FrameArguments(string? Folder, Guid? ProjectId);
+
     /// <summary>
-    /// Reads a process's command line via WMI and checks whether its first
-    /// positional argument (after argv[0]) resolves to <paramref name="targetNormalized"/>.
-    /// Treats any token starting with <c>--</c> as a flag that consumes the
-    /// next token as its value — same shape every flag in
-    /// <c>App.xaml.cs</c> uses, so values that themselves start with
-    /// <c>--</c> (e.g. <c>--agent-launch-commands "copilot --allow-all-tools"</c>)
-    /// round-trip correctly.
+    /// Extracts the first positional argument (the folder) and the
+    /// <c>--project</c> value from an ai-frame command line. Treats any token
+    /// starting with <c>--</c> as a flag that consumes the next token as its
+    /// value — same shape every flag in <c>App.xaml.cs</c> uses, so values
+    /// that themselves start with <c>--</c> (e.g. <c>--agent-launch-commands
+    /// "copilot --allow-all-tools"</c>) round-trip correctly.
     /// </summary>
-    private static bool FolderArgMatches(int pid, string targetNormalized)
+    internal static FrameArguments ParseArguments(string? commandLine)
     {
-        string? commandLine = TryGetCommandLine(pid);
-        if (string.IsNullOrEmpty(commandLine)) return false;
+        if (string.IsNullOrEmpty(commandLine)) return new(null, null);
 
         string[] tokens = Win32Focus.ParseCommandLine(commandLine);
+        string? folder = null;
+        Guid? project = null;
         // Skip argv[0] (executable path).
         for (int i = 1; i < tokens.Length; i++)
         {
             string t = tokens[i];
             if (t.StartsWith("--", StringComparison.Ordinal))
             {
-                // Flag — consume value.
+                if (string.Equals(t, "--project", StringComparison.OrdinalIgnoreCase)
+                    && i + 1 < tokens.Length && Guid.TryParse(tokens[i + 1], out Guid id))
+                    project = id;
                 i++;
                 continue;
             }
-
-            // First positional. Match folder; bail either way.
-            string norm = NormalizePath(t);
-            return norm.Length > 0
-                && string.Equals(norm, targetNormalized, StringComparison.OrdinalIgnoreCase);
+            folder ??= t;
         }
-        return false;
+        return new(folder, project);
     }
 
     private static string? TryGetCommandLine(int pid)

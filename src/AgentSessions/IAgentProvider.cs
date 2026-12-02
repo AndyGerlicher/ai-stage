@@ -37,7 +37,9 @@ public interface IAgentProvider
     /// provider-appropriate form (e.g. <c>-i</c> for Copilot, positional for
     /// Claude). Earlier commands run unmodified.</para>
     /// </summary>
-    string BuildLaunchCommand(string? initialPromptFile, string commands);
+    string BuildLaunchCommand(string? initialPromptFile, string commands, AgentLaunchContext? context = null);
+
+    bool SupportsLaunchContext(string commands) => false;
 
     /// <summary>
     /// Creates a new session store for this provider. The caller owns the
@@ -48,4 +50,3 @@ public interface IAgentProvider
     /// </summary>
     IAgentSessionStore CreateSessionStore();
 }
-

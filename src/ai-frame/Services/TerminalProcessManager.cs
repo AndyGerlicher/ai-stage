@@ -30,7 +30,7 @@ internal sealed class TerminalProcessManager : IDisposable
     /// <summary>
     /// Launches wt.exe hosting the requested shell. For cmd-based shells we
     /// write a temp .cmd wrapper to avoid quoting hell; for PowerShell we
-    /// pass the init command via -Command. Uses a unique named window and
+    /// pass the init command via -EncodedCommand. Uses a unique named window and
     /// title marker so we can discover the HWND for embedding.
     /// </summary>
     public async Task<nint> LaunchAsync(string workingDirectory, string? vsDevCmdPath, TerminalLaunchSpec spec)
@@ -69,7 +69,7 @@ internal sealed class TerminalProcessManager : IDisposable
     /// Returns a space-separated invocation suitable to follow the wt.exe
     /// "-- " separator.
     /// </summary>
-    private string BuildShellInvocation(TerminalLaunchSpec spec, string? vsDevCmdPath)
+    internal string BuildShellInvocation(TerminalLaunchSpec spec, string? vsDevCmdPath)
     {
         switch (spec.Shell)
         {
@@ -79,20 +79,16 @@ internal sealed class TerminalProcessManager : IDisposable
                 if (string.IsNullOrWhiteSpace(spec.InitCommand))
                     return "powershell.exe -NoExit";
 
-                // PowerShell single-quote escape: '' inside a '...' literal.
-                string escaped = spec.InitCommand.Replace("'", "''");
-                return $"powershell.exe -NoExit -Command \"& {{ {escaped} }}\"";
+                return BuildPowerShellInvocation("powershell.exe", spec);
             }
-            
+
             case ConsoleShell.Pwsh:
             {
                 // -NoExit keeps the prompt open after the init command runs.
                 if (string.IsNullOrWhiteSpace(spec.InitCommand))
                     return "pwsh.exe -NoExit";
 
-                // PowerShell single-quote escape: '' inside a '...' literal.
-                string escaped = spec.InitCommand.Replace("'", "''");
-                return $"pwsh.exe -NoExit -Command \"& {{ {escaped} }}\"";
+                return BuildPowerShellInvocation("pwsh.exe", spec);
             }
 
             case ConsoleShell.Cmd:
@@ -110,6 +106,19 @@ internal sealed class TerminalProcessManager : IDisposable
                 return $"cmd.exe /k \"{_tempScriptFile}\"";
             }
         }
+    }
+
+    private string BuildPowerShellInvocation(string executable, TerminalLaunchSpec spec)
+    {
+        string script = spec.InitCommand!;
+        if (spec.UseCmdSyntax)
+        {
+            // Provider launch scripts use cmd's setup-command chaining, also on PowerShell 5.
+            _tempScriptFile = WriteCmdWrapper(null, script);
+            script = $"& '{_tempScriptFile.Replace("'", "''")}'";
+        }
+        string encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
+        return $"{executable} -NoExit -EncodedCommand {encoded}";
     }
 
     private async Task<nint> DiscoverHwndAsync(TimeSpan timeout)
